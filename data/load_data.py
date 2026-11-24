@@ -1,8 +1,9 @@
+from pathlib import Path
 import tarfile
 
-DATA_DIR = "data/VisA.tar"
 
-with tarfile.open(DATA_DIR, "r") as tar:
-    print(tar.getnames())
-    # for member in tar.getmembers():
-    #     print(f"{member.name} - {member.size} bytes")
+if __name__ == "__main__":
+    data_dir = Path(__file__).resolve().parent
+    with tarfile.open(data_dir / "VisA.tar") as archive:
+        archive.extractall(data_dir / "VisA", filter="data")
+    print("Extracted VisA to", data_dir / "VisA")
