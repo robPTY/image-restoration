@@ -1,0 +1,5 @@
+torch
+numpy
+Pillow
+spandrel==0.4.2
+matplotlib

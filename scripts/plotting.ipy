@@ -1,0 +1,44 @@
+import sys
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import torch
+
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root))
+
+from data.dataloaders import DIV2KDataset
+from scripts.evaluate import SWINIR_FILE, load_models
+from scripts.train import rgb_psnr
+
+
+def plot_example(index=0):
+    sample = DIV2KDataset(root / "data/DIV2K", "valid", crop_size=512)[index]
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    lr = sample["lr"].unsqueeze(0).to(device)
+    hr = sample["hr"].unsqueeze(0).to(device)
+    weights = root / "checkpoints"
+    models = load_models(weights / "best.pt", weights / SWINIR_FILE, device)
+
+    panels = [("Original", hr)]
+    with torch.inference_mode():
+        for name, model in models.items():
+            output = model(lr)
+            score = rgb_psnr(output, hr).item()
+            panels.append((f"{name}  |  {score:.2f} dB", output))
+
+    fig, axes = plt.subplots(2, 2, figsize=(9, 9), layout="constrained")
+    for axis, (title, image) in zip(axes.flat, panels):
+        axis.imshow(image[0].clamp(0, 1).permute(1, 2, 0).cpu(), interpolation="nearest")
+        axis.set_title(title)
+        axis.set_axis_off()
+    image_id = Path(sample["image_path"]).stem
+    fig.suptitle(f"DIV2K {image_id}  |  2× super-resolution", fontsize=16)
+    (root / "figures").mkdir(exist_ok=True)
+    fig.savefig(root / "figures" / "comparison.png", dpi=150)
+    return fig
+
+
+if __name__ == "__main__":
+    plot_example()
+    plt.show()
