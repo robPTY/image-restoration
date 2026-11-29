@@ -19,6 +19,10 @@ damaged, pristine = test[0]
 
 The test set contains all 500 official pairs. For local storage, preparation samples 100 pairs from the first official training shard with seed 42. The 10-shot set is the first ten of those 100. Both manifests record source row indices.
 
+## Frozen encoder transfer
+
+For the separate three-encoder brightness restoration benchmark, run `.venv\Scripts\python.exe openphoto-restore\encoder_transfer.py` from the repository root. Each frozen encoder contributes a 7 × 7 feature grid. PCA on the support images retains 16 components per cell. A ridge regression with penalty 0.01 on the mean squared error scale predicts the clean-minus-damaged grayscale brightness from those components and the cell's pixel mean and standard deviation. The pixel-only control uses the same regression with just the two pixel statistics. The script upsamples the correction, adds it to the damaged image, and writes per-image scores to `encoder_transfer_scores.csv`. The 10- and 100-pair fits share the MAE test split and metrics.
+
 ## Frozen MAE
 
 Place Meta's [ViT-B/16 pixel-reconstruction checkpoint](https://dl.fbaipublicfiles.com/mae/visualize/mae_visualize_vit_base.pth) in `checkpoints/mae_visualize_vit_base.pth`. Run from the repository root:
