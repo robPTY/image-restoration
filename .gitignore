@@ -4,3 +4,8 @@ data/VisA/
 __pycache__/
 data/DIV2K/
 /checkpoints/
+/data/paris-sv/
+/data/patch-benchmark/
+/openphoto-restore/data/
+/paris-sv/
+/data/flowers-102/

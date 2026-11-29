@@ -5,11 +5,11 @@ import sys
 import modal
 
 
-root = Path(__file__).resolve().parent
+root = Path(__file__).resolve().parents[1]
 app = modal.App("image-restoration-cnn")
 volume = modal.Volume.from_name("image-restoration")
 image = modal.Image.debian_slim(python_version="3.12").pip_install("torch", "numpy", "Pillow")
-for source in ("train.py", "models/cnn.py", "data/dataloaders.py"):
+for source in ("scripts/train.py", "models/cnn.py", "data/dataloaders.py"):
     image = image.add_local_file(root / source, "/workspace/" + source)
 
 
@@ -17,7 +17,7 @@ for source in ("train.py", "models/cnn.py", "data/dataloaders.py"):
               volumes={"/storage": volume}, max_containers=1)
 def run(epochs: int = 200, batch_size: int = 32, resume: bool = False):
     command = [
-        sys.executable, "-u", "/workspace/train.py",
+        sys.executable, "-u", "/workspace/scripts/train.py",
         "--data", "/storage/DIV2K", "--output", "/storage/checkpoints/cnn",
         "--epochs", str(epochs), "--batch-size", str(batch_size), "--workers", "4",
     ]

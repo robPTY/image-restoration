@@ -1,0 +1,7 @@
+Pillow
+pyarrow
+torch
+timm==1.0.22
+scikit-image
+matplotlib
+numpy

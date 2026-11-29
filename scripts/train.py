@@ -1,4 +1,5 @@
 import argparse
+import sys
 import os
 from pathlib import Path
 
@@ -6,8 +7,15 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from data.dataloaders import DIV2KDataset
 from models.cnn import CNN
+
+
+def rgb_psnr(output, target):
+    error = (output.clamp(0, 1) - target).square().mean(dim=(1, 2, 3))
+    return -10 * error.clamp_min(1e-12).log10()
 
 
 @torch.inference_mode()
@@ -17,8 +25,7 @@ def validate(model, loader, device):
     for batch in loader:
         lr = batch["lr"].to(device, non_blocking=True)
         hr = batch["hr"].to(device, non_blocking=True)
-        error = (model(lr).clamp(0, 1) - hr).square().mean(dim=(1, 2, 3))
-        scores.append(-10 * error.clamp_min(1e-12).log10())
+        scores.append(rgb_psnr(model(lr), hr))
     return torch.cat(scores).mean().item()
 
 
