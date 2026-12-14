@@ -9,8 +9,8 @@ class OpenPhotoPairs(Dataset):
     def __init__(self, split="test", shots=None, transform=None):
         if split not in ("train", "test"):
             raise ValueError("Choose train or test")
-        if shots is not None and (split != "train" or shots not in (0, 10, 100)):
-            raise ValueError("Choose 0, 10 or 100 shots on the training split")
+        if shots is not None and (split != "train" or shots not in (0, 10, 100, 1000, 4500)):
+            raise ValueError("Choose 0, 10, 100, 1000 or 4500 shots on the training split")
         self.directory = Path(__file__).resolve().parent / "data" / split
         self.pairs = json.loads((self.directory / "pairs.json").read_text())[:shots]
         self.transform = transform

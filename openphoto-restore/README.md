@@ -1,44 +1,48 @@
-# OpenPhoto Restore
+# OpenPhoto restoration
 
-From the repository root, use the project environment to prepare the [paired photos](https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset).
+## Setup
+
+Run these commands from the repository root in PowerShell with a Python environment in `.venv`.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install -r openphoto-restore\requirements.txt
 .venv\Scripts\python.exe openphoto-restore\prepare.py
 ```
 
-The loader returns damaged and pristine RGB PIL images at their original dimensions. Pass a paired transform for aligned crops, resizing and tensor conversion. In a script in this directory:
+Preparation downloads all 500 [OpenPhoto](https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset) test pairs and samples 100 pairs from the first training shard (seed 42). The 10-pair subset uses the first ten. `OpenPhotoPairs` returns damaged and pristine RGB images at their original size.
 
-```python
-from dataloaders import OpenPhotoPairs
+## Paired restoration
 
-test = OpenPhotoPairs("test")
-support = OpenPhotoPairs("train", shots=10)
-damaged, pristine = test[0]
-```
-
-The test set contains all 500 official pairs. For local storage, preparation samples 100 pairs from the first official training shard with seed 42. The 10-shot set is the first ten of those 100. Both manifests record source row indices.
-
-## Frozen encoder transfer
-
-For the separate three-encoder brightness restoration benchmark, run `.venv\Scripts\python.exe openphoto-restore\encoder_transfer.py` from the repository root. Each frozen encoder contributes a 7 × 7 feature grid. PCA on the support images retains 16 components per cell. A ridge regression with penalty 0.01 on the mean squared error scale predicts the clean-minus-damaged grayscale brightness from those components and the cell's pixel mean and standard deviation. The pixel-only control uses the same regression with just the two pixel statistics. The script upsamples the correction, adds it to the damaged image, and writes per-image scores to `encoder_transfer_scores.csv`. The 10- and 100-pair fits share the MAE test split and metrics.
-
-## Frozen MAE
-
-Place Meta's [ViT-B/16 pixel-reconstruction checkpoint](https://dl.fbaipublicfiles.com/mae/visualize/mae_visualize_vit_base.pth) in `checkpoints/mae_visualize_vit_base.pth`. Run from the repository root:
+A small network predicts an RGB correction at 224 x 224. It minimizes mean absolute error against the pristine photo. The pixels-only baseline uses the same network with the frozen encoder features set to zero.
 
 ```powershell
-.venv\Scripts\python.exe openphoto-restore\frozen_mae.py
+.\openphoto-restore\run_paired_benchmark.ps1
+.\openphoto-restore\run_paired_benchmark.ps1 -Large
 ```
 
-Each test photo is resized to 224 × 224 with bicubic interpolation. Two complementary random masks hide half the patches each (seed 42 + test index). Each output patch comes from the pass in which it was hidden. The script saves per-image grayscale PSNR and SSIM for both the input and reconstruction in `frozen_mae_test.csv` and plots the first three test pairs in `figures/openphoto_frozen_mae.png`.
+The first command runs 10 and 100 pairs for 200 updates each. `-Large` downloads all nine training shards and adds 1,000 and 4,500 pairs at 2,250 updates each. Both use batches of two. The larger runs change both the training set size and the number of updates.
 
-## Few-shot MAE
+At 100 pairs, MobileNetV3 had the highest pooled RGB PSNR (17.42 dB) and ResNet-18 had the highest mean RGB SSIM (0.8172). The damaged inputs scored 16.50 dB and 0.8082.
 
-After the frozen evaluation, reproduce both independent fine-tunes and their test scores with:
+| Training pairs | Per-image scores | PSNR and SSIM | Example photos |
+| --- | --- | --- | --- |
+| 10 and 100 | [CSV](../metrics/openphoto_paired.csv) | [Plot](../metrics/openphoto_paired_scores.png) | [Comparison](../figures/openphoto_paired.png) |
+| All four sizes | [CSV](../metrics/openphoto_paired_extended.csv) | [Plot](../metrics/openphoto_paired_extended_scores.png) | [Comparison](../figures/openphoto_paired_extended.png) |
+
+## Synthetic scratches
 
 ```powershell
-.venv\Scripts\python.exe openphoto-restore\fewshot_mae.py
+.\openphoto-restore\run_scratch_benchmark.ps1
 ```
 
-Both runs start from the original checkpoint and update the decoder and mask token using normalized RGB pixel MSE against the clean target. Each takes 200 single-image AdamW steps (learning rate 0.00001, weight decay 0.01), shuffling the support images each epoch and drawing new masks each step. The 10-pair run sees each pair 20 times and the 100-pair run sees each pair twice. The script saves decoder weights in `checkpoints/`, all four methods' per-image scores in `fewshot_mae_test.csv`, and a comparison of the first three test photos in `figures/openphoto_fewshot_mae.png`.
+The script draws bright and dark scratches on pristine photos and saves the exact mask for scoring. Each detector trains for 200 steps on 10 or 100 photos. OpenCV Telea fills the predicted masks. The known-mask control shows how well the same fill works with perfect localization.
+
+The [per-image CSV](../metrics/openphoto_scratch.csv) records MSE inside scratches, MAE outside them and pixel counts for mask F1. See the [first three test photos](../figures/openphoto_scratch.png).
+
+Both benchmark scripts reuse existing weights in `checkpoints/` and evaluate on all 500 test photos.
+
+## Earlier baselines
+
+- [Frozen encoders](encoder_transfer.py) fit a ridge regression to predict grayscale brightness corrections on a 7 x 7 grid. The pixel baseline uses each cell's mean and standard deviation. The encoder runs add 16 PCA features per cell. [Scores](encoder_transfer_scores.csv)
+- [Frozen MAE](frozen_mae.py) reconstructs each patch from the pass in which it was hidden, using two complementary masks. Save the [ViT-B/16 checkpoint](https://dl.fbaipublicfiles.com/mae/visualize/mae_visualize_vit_base.pth) as `checkpoints/mae_visualize_vit_base.pth`. [Scores](frozen_mae_test.csv)
+- [Few-shot MAE](fewshot_mae.py) updates the decoder and mask token for 200 steps on 10 or 100 pairs. Run frozen MAE first. [Scores](fewshot_mae_test.csv)
