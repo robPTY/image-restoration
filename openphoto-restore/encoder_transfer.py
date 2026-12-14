@@ -15,7 +15,7 @@ from frozen_mae import ROOT, resize, scores
 
 def load_pairs(split):
     inputs, gray, targets = [], [], []
-    for damaged, clean in OpenPhotoPairs(split):
+    for damaged, clean in OpenPhotoPairs(split, shots=100 if split == "train" else None):
         image = resize(damaged)
         inputs.append(torch.from_numpy(np.array(image)).permute(2, 0, 1))
         gray.append(torch.from_numpy(np.array(image.convert("L"))))
@@ -34,7 +34,7 @@ def pixel_features(gray):
     return torch.cat([mean, std], dim=2)
 
 
-def extract(name, images, device):
+def load_backbone(name):
     cache = ROOT.parent / "checkpoints"
     mean, std = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
     if name == "MobileNetV3":
@@ -48,7 +48,11 @@ def extract(name, images, device):
         model = open_clip.create_model("ViT-B-32-quickgelu", pretrained="openai", cache_dir=str(cache / "clip"))
         encoder = model.visual
         mean, std = encoder.preprocess_cfg["mean"], encoder.preprocess_cfg["std"]
-    del model
+    return encoder, mean, std
+
+
+def extract(name, images, device):
+    encoder, mean, std = load_backbone(name)
     encoder.eval().requires_grad_(False).to(device)
     mean, std = [torch.tensor(v, device=device).view(1, 3, 1, 1) for v in (mean, std)]
     features = []
