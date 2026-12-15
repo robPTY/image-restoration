@@ -78,8 +78,9 @@ def score_model(loader, model, device, writer, name):
 
 
 @torch.inference_mode()
-def evaluate(args, device):
-    dataset = OpenPhotoPairs("test", transform=rgb_pair)
+def evaluate(args, device, dataset=None):
+    if dataset is None:
+        dataset = OpenPhotoPairs("test", transform=rgb_pair)
     loader = DataLoader(dataset, batch_size=4)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     panels = {}

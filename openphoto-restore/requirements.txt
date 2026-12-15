@@ -1,6 +1,7 @@
 Pillow
 pyarrow
 torch
+torchvision
 timm==1.0.22
 scikit-image
 matplotlib

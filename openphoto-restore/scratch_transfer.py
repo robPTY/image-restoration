@@ -11,11 +11,12 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 
 from dataloaders import OpenPhotoPairs
-from encoder_transfer import load_backbone
+from encoder_transfer import load_backbone, patch_grid
 from frozen_mae import ROOT
 
 
-BACKBONES = {"mobile": ("MobileNetV3", 288), "resnet": ("ResNet-18", 512), "clip": ("CLIP", 768)}
+BACKBONES = {"mobile": ("MobileNetV3", 288), "resnet": ("ResNet-18", 512),
+             "clip": ("CLIP", 768), "dinov3": ("DINOv3", 384)}
 SIZE = 224
 
 
@@ -72,7 +73,9 @@ class ScratchDetector(nn.Module):
         )
 
     def unfreeze_last_stage(self):
-        if self.name == "clip":
+        if self.name == "dinov3":
+            stage = self.backbone.blocks[-1]
+        elif self.name == "clip":
             stage = self.backbone.transformer.resblocks[-1]
         elif self.name == "mobile":
             stage = self.backbone[-1][-1]
@@ -86,7 +89,9 @@ class ScratchDetector(nn.Module):
             context = image.new_zeros(image.shape[0], 16, *image.shape[-2:])
         else:
             x = (image - self.mean) / self.std
-            if self.name == "clip":
+            if self.name == "dinov3":
+                features = patch_grid(self.backbone, x)
+            elif self.name == "clip":
                 features = self.backbone.forward_intermediates(
                     x, indices=[-1], intermediates_only=True
                 )["image_intermediates"][0]

@@ -1,5 +1,6 @@
 import argparse
 import csv
+import sys
 import tarfile
 import json
 from io import BytesIO
@@ -17,6 +18,8 @@ from torch.nn.functional import normalize
 from torchvision.models import ResNet18_Weights, resnet18
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from models.dinov3 import recognition
 
 
 def mask_pet(image, trimap):
@@ -72,20 +75,24 @@ def encode(split, encoder, transform, device, trimaps=None, preview=None):
 
 
 @torch.inference_mode()
-def main(trimaps=None):
+def main(trimaps=None, dinov3=False):
     device = "cuda" if torch.cuda.is_available() else "cpu"
     cache = ROOT / "checkpoints"
     torch.hub.set_dir(str(cache / "torchhub"))
     preview = []
     filename = "masked_scores.csv" if trimaps is not None else "scores.csv"
+    if dinov3:
+        filename = "dinov3_" + filename
     with Path(__file__).with_name(filename).open("w", newline="") as f:
         writer = csv.writer(f)
         header = ("model", "shots", "seed", "breed_accuracy", "species_accuracy", "same_species_errors", "breed_errors")
         if trimaps is not None:
             header += ("masked_breed_accuracy", "correct_to_wrong", "wrong_to_correct")
         writer.writerow(header)
-        for name in ("MobileNet", "ResNet", "CLIP"):
-            if name == "MobileNet":
+        for name in (("DINOv3",) if dinov3 else ("MobileNet", "ResNet", "CLIP")):
+            if name == "DINOv3":
+                encoder, transform = recognition(device)
+            elif name == "MobileNet":
                 m = timm.create_model("mobilenetv3_small_050.lamb_in1k", pretrained=True, cache_dir=str(cache / "mobilenet"))
                 transform = create_transform(**resolve_model_data_config(m), is_training=False)
                 encoder = torch.nn.Sequential(m.conv_stem, m.bn1, m.blocks, torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten(1)).eval().to(device)
@@ -129,7 +136,7 @@ def main(trimaps=None):
                     score(normalize(train[torch.stack(support)[:, :shots]].mean(1)), shots, seed)
             f.flush()
             print(f"{name} complete: {len(test)} test photos", flush=True)
-    if preview:
+    if preview and not dinov3:
         import matplotlib.pyplot as plt
 
         fig, axes = plt.subplots(4, 2, figsize=(7, 10))
@@ -149,10 +156,12 @@ def main(trimaps=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--masked", action="store_true")
+    parser.add_argument("--dinov3", action="store_true")
+    args = parser.parse_args()
     trimaps = None
-    if parser.parse_args().masked:
+    if args.masked:
         with tarfile.open(ROOT / "data" / "pets" / "annotations.tar.gz", "r|gz") as archive:
             trimaps = {Path(entry.name).stem: archive.extractfile(entry).read()
                        for entry in archive if entry.name.startswith("annotations/trimaps/")
                        and entry.name.endswith(".png") and entry.isfile()}
-    main(trimaps)
+    main(trimaps, args.dinov3)

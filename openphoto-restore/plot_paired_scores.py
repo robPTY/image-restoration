@@ -14,7 +14,9 @@ import matplotlib.pyplot as plt
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--extended", action="store_true")
-    extended = parser.parse_args().extended
+    parser.add_argument("--dinov3", action="store_true")
+    args = parser.parse_args()
+    extended = args.extended
     stem = "openphoto_paired_extended" if extended else "openphoto_paired"
     metrics = Path(__file__).resolve().parents[1] / "metrics"
     scores = defaultdict(dict)
@@ -30,6 +32,22 @@ def main():
         ("CLIP ViT-B/32", "clip", "#00845F", "D"),
     )
     shots = (10, 100, 1000, 4500) if extended else (10, 100)
+    if args.dinov3:
+        files = ["paired-dinov3.csv"]
+        if extended:
+            files.append("paired-dinov3-large.csv")
+        for name in files:
+            with (metrics / name).open(newline="") as file:
+                for row in csv.DictReader(file):
+                    index = int(row["test_index"])
+                    values = float(row["rgb_mse"]), float(row["rgb_ssim"])
+                    if row["method"] == "Damaged":
+                        if not math.isclose(values[0], scores["Damaged"][index][0], rel_tol=1e-4):
+                            raise ValueError(f"Damaged image {index} differs from the baseline")
+                    else:
+                        scores[row["method"]][index] = values
+        series += (("DINOv3", "dinov3", "#8646AA", "^"),)
+        stem += "_dinov3"
     test_ids = set(scores["Damaged"])
     if test_ids != set(range(500)) or any(
         set(scores[f"{model}-{k}"]) != test_ids for _, model, _, _ in series for k in shots
@@ -54,7 +72,7 @@ def main():
         ax.grid(axis="y", color="#e5e7eb")
         ax.set_axisbelow(True)
     handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="outside lower center", ncols=5, frameon=False)
+    fig.legend(handles, labels, loc="outside lower center", ncols=len(handles), frameon=False)
     fig.savefig(metrics / f"{stem}_scores.png", dpi=250)
     plt.close(fig)
 
