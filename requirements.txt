@@ -1,5 +1,4 @@
-torch
-numpy
-Pillow
+-r openphoto-restore/requirements.txt
+scipy
+huggingface_hub
 spandrel==0.4.2
-matplotlib

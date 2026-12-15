@@ -1,48 +1,42 @@
-# OpenPhoto restoration
+# OpenPhoto Restore
 
-## Setup
-
-Run these commands from the repository root in PowerShell with a Python environment in `.venv`.
+Run from the repository root after [setup](../README.MD#setup). The first command downloads 100 training pairs and all 500 test pairs from [OpenPhoto](https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset).
 
 ```powershell
-.venv\Scripts\python.exe -m pip install -r openphoto-restore\requirements.txt
 .venv\Scripts\python.exe openphoto-restore\prepare.py
-```
-
-Preparation downloads all 500 [OpenPhoto](https://huggingface.co/datasets/joshuachin/openphoto-restore-dataset) test pairs and samples 100 pairs from the first training shard (seed 42). The 10-pair subset uses the first ten. `OpenPhotoPairs` returns damaged and pristine RGB images at their original size.
-
-## Paired restoration
-
-A small network predicts an RGB correction at 224 x 224. It minimizes mean absolute error against the pristine photo. The pixels-only baseline uses the same network with the frozen encoder features set to zero.
-
-```powershell
 .\openphoto-restore\run_paired_benchmark.ps1
-.\openphoto-restore\run_paired_benchmark.ps1 -Large
 ```
 
-The first command runs 10 and 100 pairs for 200 updates each. `-Large` downloads all nine training shards and adds 1,000 and 4,500 pairs at 2,250 updates each. Both use batches of two. The larger runs change both the training set size and the number of updates.
+The benchmark trains the same RGB restoration head with pixels alone or with frozen MobileNetV3, ResNet-18 or CLIP features. Existing checkpoints are reused.
 
-At 100 pairs, MobileNetV3 had the highest pooled RGB PSNR (17.42 dB) and ResNet-18 had the highest mean RGB SSIM (0.8172). The damaged inputs scored 16.50 dB and 0.8082.
+| Training pairs | Updates per model | Command |
+| --- | ---: | --- |
+| 10 and 100 | 200 | `run_paired_benchmark.ps1` |
+| Add 1,000 and 4,500 | 2,250 | `.\openphoto-restore\run_paired_benchmark.ps1 -Large` |
 
-| Training pairs | Per-image scores | PSNR and SSIM | Example photos |
-| --- | --- | --- | --- |
-| 10 and 100 | [CSV](../metrics/openphoto_paired.csv) | [Plot](../metrics/openphoto_paired_scores.png) | [Comparison](../figures/openphoto_paired.png) |
-| All four sizes | [CSV](../metrics/openphoto_paired_extended.csv) | [Plot](../metrics/openphoto_paired_extended_scores.png) | [Comparison](../figures/openphoto_paired_extended.png) |
+## DINOv3
 
-## Synthetic scratches
+For local training, run the following after preparing the data.
 
 ```powershell
-.\openphoto-restore\run_scratch_benchmark.ps1
+.venv\Scripts\python.exe openphoto-restore\paired_transfer.py train --model dinov3 --shots 100 --output checkpoints/paired-dinov3-100.pt
+.venv\Scripts\python.exe openphoto-restore\paired_transfer.py evaluate --checkpoints checkpoints/paired-dinov3-100.pt --output metrics/paired-dinov3-100.csv
 ```
 
-The script draws bright and dark scratches on pristine photos and saves the exact mask for scoring. Each detector trains for 200 steps on 10 or 100 photos. OpenCV Telea fills the predicted masks. The known-mask control shows how well the same fill works with perfect localization.
+To reproduce all four DINOv3 runs on an L4, install and authenticate Modal first. Add `--download-only` to either Modal command to fetch existing results.
 
-The [per-image CSV](../metrics/openphoto_scratch.csv) records MSE inside scratches, MAE outside them and pixel counts for mask F1. See the [first three test photos](../figures/openphoto_scratch.png).
+```powershell
+.venv\Scripts\python.exe -m modal run openphoto-restore/modal_paired.py
+.venv\Scripts\python.exe -m modal run openphoto-restore/modal_paired.py --large
+.venv\Scripts\python.exe openphoto-restore/plot_paired_scores.py --dinov3 --extended
+```
 
-Both benchmark scripts reuse existing weights in `checkpoints/` and evaluate on all 500 test photos.
+[PSNR and SSIM](../metrics/openphoto_paired_extended_dinov3_scores.png) | [Baseline scores](../metrics/openphoto_paired_extended.csv) | [DINOv3 small runs](../metrics/paired-dinov3.csv) | [DINOv3 large runs](../metrics/paired-dinov3-large.csv)
 
-## Earlier baselines
+## Other experiments
 
-- [Frozen encoders](encoder_transfer.py) fit a ridge regression to predict grayscale brightness corrections on a 7 x 7 grid. The pixel baseline uses each cell's mean and standard deviation. The encoder runs add 16 PCA features per cell. [Scores](encoder_transfer_scores.csv)
-- [Frozen MAE](frozen_mae.py) reconstructs each patch from the pass in which it was hidden, using two complementary masks. Save the [ViT-B/16 checkpoint](https://dl.fbaipublicfiles.com/mae/visualize/mae_visualize_vit_base.pth) as `checkpoints/mae_visualize_vit_base.pth`. [Scores](frozen_mae_test.csv)
-- [Few-shot MAE](fewshot_mae.py) updates the decoder and mask token for 200 steps on 10 or 100 pairs. Run frozen MAE first. [Scores](fewshot_mae_test.csv)
+- [Scratch repair](../figures/openphoto_scratch.png) - run `.\openphoto-restore\run_scratch_benchmark.ps1` after preparing OpenPhoto.
+- [Cross-dataset transfer](cross_dataset.py) - use `--shots 1000` with local pixels-only and DINOv3 checkpoints for DeRaindrop, DIV2K and VisA.
+- [Image retrieval](dinov3_retrieval.py) - match damaged photos to pristine originals.
+- [Grayscale regression](encoder_transfer.py) - compare local intensity statistics with frozen features.
+- [Masked autoencoder](frozen_mae.py) - save the [weights](https://dl.fbaipublicfiles.com/mae/visualize/mae_visualize_vit_base.pth) as `checkpoints/mae_visualize_vit_base.pth`. Run `frozen_mae.py` before `fewshot_mae.py`.

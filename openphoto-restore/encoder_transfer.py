@@ -1,4 +1,5 @@
 import csv
+import sys
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -11,6 +12,9 @@ from torchvision.models import ResNet18_Weights, resnet18
 
 from dataloaders import OpenPhotoPairs
 from frozen_mae import ROOT, resize, scores
+
+sys.path.insert(0, str(ROOT.parent))
+from models.dinov3 import load_dinov3, patch_grid
 
 
 def load_pairs(split):
@@ -37,7 +41,10 @@ def pixel_features(gray):
 def load_backbone(name):
     cache = ROOT.parent / "checkpoints"
     mean, std = (0.485, 0.456, 0.406), (0.229, 0.224, 0.225)
-    if name == "MobileNetV3":
+    if name == "DINOv3":
+        encoder = load_dinov3()
+        mean, std = encoder.pretrained_cfg["mean"], encoder.pretrained_cfg["std"]
+    elif name == "MobileNetV3":
         model = timm.create_model("mobilenetv3_small_050.lamb_in1k", pretrained=True, cache_dir=str(cache / "mobilenet"))
         encoder = torch.nn.Sequential(model.conv_stem, model.bn1, model.blocks)
     elif name == "ResNet-18":
@@ -58,7 +65,9 @@ def extract(name, images, device):
     features = []
     for batch in images.split(8):
         x = (batch.to(device).float() / 255 - mean) / std
-        if name == "CLIP":
+        if name == "DINOv3":
+            grid = F.avg_pool2d(patch_grid(encoder, x), 2)
+        elif name == "CLIP":
             grid = encoder.forward_intermediates(x, indices=[-1], intermediates_only=True)["image_intermediates"][0]
         else:
             grid = encoder(x)
@@ -93,8 +102,8 @@ def main():
     images = torch.cat([train, test])
     pixels = pixel_features(torch.cat([x_train, x_test]))
     residual = cell_means((y_train.float() - x_train.float()) / 255)
-    methods = ["Input", "Pixels only", "MobileNetV3", "ResNet-18", "CLIP"]
-    fig, axes = plt.subplots(2, 6, figsize=(14, 5))
+    methods = ["Input", "Pixels only", "MobileNetV3", "ResNet-18", "CLIP", "DINOv3"]
+    fig, axes = plt.subplots(2, len(methods) + 1, figsize=(16, 5))
     rows = []
     for col, name in enumerate(methods):
         encoded = None

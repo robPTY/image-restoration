@@ -20,9 +20,15 @@ def main():
         ("ResNet-18", "resnet18_scores.csv", "ResNet", "#D55E00", "s"),
         ("CLIP ViT-B/32", "clip_scores.csv", "CLIP", "#00845F", "D"),
     ]
+    dino = root / dataset / "dinov3_scores.csv"
+    if dino.exists():
+        series.append(("DINOv3 ViT-S/16", dino.name, "DINOv3", "#8646AA", "^"))
     if dataset == "pets":
         with (root / "pets" / "scores.csv").open(newline="") as f:
             pet_rows = list(csv.DictReader(f))
+        if dino.exists():
+            with dino.open(newline="") as f:
+                pet_rows.extend(csv.DictReader(f))
     fig, ax = plt.subplots(figsize=(6.4, 3.9), layout="constrained")
     for label, filename, model, color, marker in series:
         scores = defaultdict(list)

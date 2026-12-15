@@ -13,3 +13,5 @@ data/DIV2K/
 /data/pets/
 deraindrop/
 /openphoto-restore/tmp????????/
+*.py[cod]
+.env
